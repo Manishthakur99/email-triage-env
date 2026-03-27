@@ -59,3 +59,10 @@ def run_baseline():
         return {"status": "ok", "output": result.stdout, "errors": result.stderr}
     except Exception as e:
         return {"status": "error", "message": str(e)}
+    
+    def main():
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=7860)
+
+if __name__ == "__main__":
+    main()
