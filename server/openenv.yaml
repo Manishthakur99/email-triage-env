@@ -1,0 +1,43 @@
+name: email-triage-env
+version: "1.0.0"
+description: >
+  An OpenEnv environment for training AI agents to triage emails.
+  The agent learns to classify urgency, set priority, and draft replies.
+author: your-hf-username
+tags:
+  - openenv
+  - email
+  - triage
+  - real-world
+tasks:
+  - id: easy
+    name: "Label only"
+    difficulty: easy
+  - id: medium
+    name: "Label and priority"
+    difficulty: medium
+  - id: hard
+    name: "Full triage with reply"
+    difficulty: hard
+action_space:
+  label: "string: urgent | normal | spam"
+  priority: "int: 1 (highest) to 5 (lowest)"
+  reply_draft: "string: optional reply text"
+observation_space:
+  subject: "string: email subject"
+  body: "string: email body"
+  sender: "string: sender address"
+  task_level: "string: easy | medium | hard"
+  step: "int: current step"
+  score: "float: running score 0.0-1.0"
+```
+
+---
+
+### File 6: `server/requirements.txt`
+```
+openenv-core[core]>=0.2.1
+fastapi
+uvicorn
+pydantic>=2.0
+openai
