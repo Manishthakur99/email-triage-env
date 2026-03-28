@@ -6,6 +6,6 @@
 
 """Email Triage Env environment server components."""
 
-from .email_triage_env_environment import EmailTriageEnvironment
+from .email_environment import EmailTriageEnvironment
 
 __all__ = ["EmailTriageEnvironment"]

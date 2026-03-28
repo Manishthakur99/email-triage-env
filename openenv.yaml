@@ -3,7 +3,7 @@ version: "1.0.0"
 description: >
   An OpenEnv environment for training AI agents to triage emails.
   The agent learns to classify urgency, set priority, and draft replies.
-author: your-hf-username
+author: Manish0134
 tags:
   - openenv
   - email

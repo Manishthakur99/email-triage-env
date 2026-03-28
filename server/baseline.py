@@ -1,54 +1,28 @@
 """
-Baseline inference script - uses rule-based agent (no API key needed).
-Run: python baseline.py
+Baseline inference script using Google Gemini (OpenAI-compatible).
+Run: OPENAI_API_KEY=your_gemini_key python baseline.py
 """
+import os
 import json
 import sys
-import os
+from openai import OpenAI
 
-# Add current directory to path
 sys.path.insert(0, os.path.dirname(__file__))
-
 from email_environment import EmailEnvironment
 from models import EmailAction
 
-def rule_based_agent(subject: str, body: str, sender: str, task_level: str) -> EmailAction:
-    """Simple rule-based agent that triages emails using keyword matching."""
-    subject_lower = subject.lower()
-    body_lower = body.lower()
-    sender_lower = sender.lower()
+client = OpenAI(
+    api_key=os.environ.get("OPENAI_API_KEY", ""),
+    base_url="https://api.groq.com/openai/v1",
+)
 
-    # Detect spam — must be very confident before labelling spam
-    spam_keywords = ["win", "prize", "click here", "limited time", "!!!"]
-    spam_score = sum(1 for kw in spam_keywords if kw in subject_lower or kw in body_lower)
-    is_spam_sender = "prizes" in sender_lower or "noreply@prizes" in sender_lower
-    # Only mark spam if sender looks spammy AND keywords match
-    if is_spam_sender and spam_score >= 1:
-        return EmailAction(label="spam", priority=5, reply_draft="")
-
-    # Detect urgent
-    urgent_keywords = ["urgent", "down", "critical", "immediately", "asap", "emergency",
-                       "not responding", "affected", "deadline", "end of week", "2 days"]
-    urgent_score = sum(1 for kw in urgent_keywords if kw in subject_lower or kw in body_lower)
-
-    if urgent_score >= 1:
-        label = "urgent"
-        priority = 1
-        if task_level == "hard":
-            reply_draft = (
-                "Thank you for reaching out. I understand this is urgent. "
-                "I would be happy to schedule a call to discuss the proposal further. "
-                "Let me know your availability and we can set up a meeting."
-            )
-        else:
-            reply_draft = ""
-    else:
-        label = "normal"
-        priority = 3
-        reply_draft = ""
-
-    return EmailAction(label=label, priority=priority, reply_draft=reply_draft)
-
+SYSTEM_PROMPT = """You are an email triage assistant.
+Given an email, respond with JSON only in this exact format:
+{"label": "urgent|normal|spam", "priority": 1-5, "reply_draft": "your reply here"}
+- label: urgent (needs immediate action), normal (routine), spam (junk/scam)
+- priority: 1=highest urgency, 5=lowest
+- reply_draft: a brief professional reply (empty string if spam)
+Respond with JSON only. No explanation, no markdown, no extra text."""
 
 def run_task(task_level: str) -> float:
     env = EmailEnvironment()
@@ -56,13 +30,38 @@ def run_task(task_level: str) -> float:
 
     print(f"\n  Email: '{obs.subject}' from {obs.sender}")
 
-    action = rule_based_agent(obs.subject, obs.body, obs.sender, task_level)
-    print(f"  Action: label={action.label}, priority={action.priority}")
+    prompt = f"""Subject: {obs.subject}
+From: {obs.sender}
+Body: {obs.body}
 
-    _, reward, _, info = env.step(action)
-    print(f"  Score: {reward:.3f}")
-    return reward
+Triage this email and respond with JSON only."""
 
+    try:
+        response = client.chat.completions.create(
+            model="llama-3.1-8b-instant",
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0,
+        )
+        raw = response.choices[0].message.content.strip()
+        raw = raw.replace("```json", "").replace("```", "").strip()
+        data = json.loads(raw)
+
+        action = EmailAction(
+            label=data.get("label", "normal"),
+            priority=int(data.get("priority", 3)),
+            reply_draft=data.get("reply_draft", ""),
+        )
+        print(f"  Action: label={action.label}, priority={action.priority}")
+        _, reward, _, _ = env.step(action)
+        print(f"  Score: {reward:.3f}")
+        return reward
+
+    except Exception as e:
+        print(f"  Error on {task_level}: {e}")
+        return 0.0
 
 if __name__ == "__main__":
     print("=" * 50)
